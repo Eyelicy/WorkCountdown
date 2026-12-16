@@ -1,0 +1,10 @@
+# 构建产物
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.exe
+*.pdb
+*.dll
+*.cache

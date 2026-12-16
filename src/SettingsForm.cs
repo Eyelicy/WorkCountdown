@@ -1,0 +1,437 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace WorkCountdown
+{
+    internal class SettingsForm : Form
+    {
+        private readonly Config cfg;
+        private readonly Action<Config> onSaved;
+
+        private readonly Font fontTitle;
+        private readonly Font fontSection;
+        private readonly Font fontHint;
+        private readonly Font fontLabel;
+        private readonly Font fontError;
+
+        private TimeCard startCard;
+        private TimeCard endCard;
+        private TimeCard lunchStartCard;
+        private TimeCard lunchEndCard;
+        private ToggleSwitch lunchToggle;
+        private ScrollHost rowsHost;
+        private ToggleSwitch autoToggle;
+        private HotkeyField hotkeyField;
+        private ToolTip tips;
+        private PillButton themeSystemButton;
+        private PillButton themeDarkButton;
+        private PillButton themeLightButton;
+        private string themeMode;
+        private Label errorLabel;
+        private PillButton saveButton;
+        private PillButton cancelButton;
+        private readonly List<AccountRow> rows = new List<AccountRow>();
+        private bool layoutBusy;
+
+        public SettingsForm(Config cfg, Action<Config> onSaved)
+        {
+            this.cfg = cfg;
+            this.onSaved = onSaved;
+            themeMode = Config.NormalizeTheme(cfg.ThemeMode);
+
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = Theme.Bg;
+            DoubleBuffered = true;
+            KeyPreview = true;
+            Text = "设置";
+            Font = Theme.Ui(9f, FontStyle.Regular);
+            ClientSize = new Size(Theme.S(470), Theme.S(748));
+
+            fontTitle = Theme.Ui(15f, FontStyle.Bold);
+            fontSection = Theme.Ui(8.5f, FontStyle.Bold);
+            fontHint = Theme.Ui(8.5f, FontStyle.Regular);
+            fontLabel = Theme.Ui(9.5f, FontStyle.Regular);
+            fontError = Theme.Ui(8.5f, FontStyle.Regular);
+
+            BuildUi();
+            UpdateRegion();
+        }
+
+        private void BuildUi()
+        {
+            Label title = MakeLabel("设置", fontTitle, Theme.TextPrimary,
+                Theme.S(24), Theme.S(16), Theme.S(200), Theme.S(36), ContentAlignment.MiddleLeft);
+            title.Cursor = Cursors.SizeAll;
+            title.MouseDown += delegate(object s, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left) Native.DragWindow(this);
+            };
+            Controls.Add(title);
+
+            Label close = MakeLabel("×", new Font("Segoe UI", 13f), Theme.TextSecondary,
+                Theme.S(470) - Theme.S(54), Theme.S(14), Theme.S(34), Theme.S(34),
+                ContentAlignment.MiddleCenter);
+            close.Cursor = Cursors.Hand;
+            close.MouseEnter += delegate { close.ForeColor = Theme.TextPrimary; };
+            close.MouseLeave += delegate { close.ForeColor = Theme.TextSecondary; };
+            close.Click += delegate { Close(); };
+            Controls.Add(close);
+
+            Controls.Add(MakeLabel("上下班时间", fontSection, Theme.TextSecondary,
+                Theme.S(24), Theme.S(64), Theme.S(220), Theme.S(20), ContentAlignment.MiddleLeft));
+
+            startCard = new TimeCard("上班时间", Config.FormatTime(cfg.Start), Theme.Num(15f, FontStyle.Bold));
+            startCard.SetBounds(Theme.S(24), Theme.S(88), Theme.S(205), Theme.S(68));
+            Controls.Add(startCard);
+
+            endCard = new TimeCard("下班时间", Config.FormatTime(cfg.End), Theme.Num(15f, FontStyle.Bold));
+            endCard.SetBounds(Theme.S(241), Theme.S(88), Theme.S(205), Theme.S(68));
+            Controls.Add(endCard);
+
+            Controls.Add(MakeLabel("24 小时制，支持跨天（例如 20:00 → 06:00）", fontHint, Theme.TextSecondary,
+                Theme.S(24), Theme.S(162), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft));
+
+            Controls.Add(MakeLabel("午休时间", fontSection, Theme.TextSecondary,
+                Theme.S(24), Theme.S(196), Theme.S(160), Theme.S(22), ContentAlignment.MiddleLeft));
+
+            lunchToggle = new ToggleSwitch();
+            lunchToggle.Checked = cfg.LunchEnabled;
+            lunchToggle.SetBounds(Theme.S(406), Theme.S(197), Theme.S(40), Theme.S(22));
+            Controls.Add(lunchToggle);
+
+            Label lunchLabel = MakeLabel("启用午休", fontLabel, Theme.TextPrimary,
+                Theme.S(300), Theme.S(193), Theme.S(100), Theme.S(26), ContentAlignment.MiddleRight);
+            lunchLabel.Cursor = Cursors.Hand;
+            lunchLabel.Click += delegate { lunchToggle.Checked = !lunchToggle.Checked; };
+            Controls.Add(lunchLabel);
+
+            lunchStartCard = new TimeCard("午休开始", Config.FormatTime(cfg.LunchStart), Theme.Num(15f, FontStyle.Bold));
+            lunchStartCard.SetBounds(Theme.S(24), Theme.S(222), Theme.S(205), Theme.S(68));
+            Controls.Add(lunchStartCard);
+
+            lunchEndCard = new TimeCard("午休结束", Config.FormatTime(cfg.LunchEnd), Theme.Num(15f, FontStyle.Bold));
+            lunchEndCard.SetBounds(Theme.S(241), Theme.S(222), Theme.S(205), Theme.S(68));
+            Controls.Add(lunchEndCard);
+
+            Controls.Add(MakeLabel("午休时段不计入今日进度", fontHint, Theme.TextSecondary,
+                Theme.S(24), Theme.S(296), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft));
+
+            Controls.Add(MakeLabel("外观主题", fontSection, Theme.TextSecondary,
+                Theme.S(24), Theme.S(332), Theme.S(160), Theme.S(22), ContentAlignment.MiddleLeft));
+
+            themeSystemButton = MakeThemeButton("跟随系统", Theme.S(24), Theme.S(356), "system");
+            themeDarkButton = MakeThemeButton("深色", Theme.S(168), Theme.S(356), "dark");
+            themeLightButton = MakeThemeButton("浅色", Theme.S(312), Theme.S(356), "light");
+
+            Controls.Add(MakeLabel("跟随系统时，外观随 Windows 深浅色自动切换", fontHint, Theme.TextSecondary,
+                Theme.S(24), Theme.S(396), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft));
+
+            Controls.Add(MakeLabel("自定义倒计时", fontSection, Theme.TextSecondary,
+                Theme.S(24), Theme.S(420), Theme.S(220), Theme.S(22), ContentAlignment.MiddleLeft));
+
+            Label add = MakeLabel("＋ 添加倒计时", fontLabel, Theme.Green,
+                Theme.S(250), Theme.S(418), Theme.S(196), Theme.S(26), ContentAlignment.MiddleRight);
+            add.Cursor = Cursors.Hand;
+            add.MouseEnter += delegate { add.ForeColor = Theme.Mix(Theme.Green, Color.White, 0.25); };
+            add.MouseLeave += delegate { add.ForeColor = Theme.Green; };
+            add.Click += delegate
+            {
+                AccountRow row = AddRow("", "");
+                RelayoutRows();
+                rowsHost.ScrollToBottom();
+                row.FocusName();
+            };
+            Controls.Add(add);
+
+            rowsHost = new ScrollHost();
+            rowsHost.SetBounds(Theme.S(24), Theme.S(450), Theme.S(422), Theme.S(112));
+            rowsHost.Resize += delegate { RelayoutRows(); };
+            rowsHost.ScrollChanged += delegate { RepositionRows(); };
+            Controls.Add(rowsHost);
+
+            for (int i = 0; i < cfg.Accounts.Count; i++)
+            {
+                AddRow(cfg.Accounts[i].Name, cfg.Accounts[i].Expiry.ToString("yyyy-MM-dd HH:mm"));
+            }
+            RelayoutRows();
+
+            autoToggle = new ToggleSwitch();
+            autoToggle.Checked = cfg.AutoStart;
+            autoToggle.SetBounds(Theme.S(24), Theme.S(582), Theme.S(40), Theme.S(22));
+            Controls.Add(autoToggle);
+
+            Label autoLabel = MakeLabel("开机自动启动", fontLabel, Theme.TextPrimary,
+                Theme.S(74), Theme.S(576), Theme.S(220), Theme.S(34), ContentAlignment.MiddleLeft);
+            autoLabel.Cursor = Cursors.Hand;
+            autoLabel.Click += delegate { autoToggle.Checked = !autoToggle.Checked; };
+            Controls.Add(autoLabel);
+
+            Controls.Add(MakeLabel("显示 / 隐藏快捷键", fontLabel, Theme.TextPrimary,
+                Theme.S(24), Theme.S(616), Theme.S(200), Theme.S(44), ContentAlignment.MiddleLeft));
+
+            hotkeyField = new HotkeyField(cfg.Hotkey);
+            hotkeyField.SetBounds(Theme.S(248), Theme.S(616), Theme.S(198), Theme.S(44));
+            Controls.Add(hotkeyField);
+
+            tips = new ToolTip();
+            tips.SetToolTip(hotkeyField, "点击后按下组合键设置；按 Delete 清除，Esc 取消");
+
+            errorLabel = MakeLabel("", fontError, Theme.Danger,
+                Theme.S(24), Theme.S(668), Theme.S(422), Theme.S(22), ContentAlignment.MiddleLeft);
+            Controls.Add(errorLabel);
+
+            saveButton = new PillButton("保存");
+            saveButton.FillColor = Theme.Green;
+            saveButton.TextColor = Theme.IsLight ? Color.White : Color.FromArgb(8, 20, 12);
+            saveButton.Font = Theme.Ui(9.5f, FontStyle.Bold);
+            saveButton.SetBounds(Theme.S(336), Theme.S(696), Theme.S(110), Theme.S(40));
+            saveButton.Click += delegate { SaveAndClose(); };
+            Controls.Add(saveButton);
+
+            cancelButton = new PillButton("取消");
+            cancelButton.FillColor = Theme.Card;
+            cancelButton.TextColor = Theme.TextPrimary;
+            cancelButton.BorderColor = Theme.Border;
+            cancelButton.SetBounds(Theme.S(230), Theme.S(696), Theme.S(96), Theme.S(40));
+            cancelButton.Click += delegate { Close(); };
+            Controls.Add(cancelButton);
+
+            UpdateThemeButtons();
+        }
+
+        private PillButton MakeThemeButton(string text, int x, int y, string mode)
+        {
+            PillButton button = new PillButton(text);
+            button.Font = Theme.Ui(9f, FontStyle.Bold);
+            button.SetBounds(x, y, Theme.S(134), Theme.S(34));
+            button.Click += delegate
+            {
+                themeMode = mode;
+                UpdateThemeButtons();
+            };
+            Controls.Add(button);
+            return button;
+        }
+
+        private void UpdateThemeButtons()
+        {
+            PillButton[] buttons = { themeSystemButton, themeDarkButton, themeLightButton };
+            string[] modes = { "system", "dark", "light" };
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                bool selected = modes[i] == themeMode;
+                buttons[i].FillColor = selected ? Theme.Green : Theme.CardSoft;
+                buttons[i].TextColor = selected
+                    ? (Theme.IsLight ? Color.White : Color.FromArgb(8, 20, 12))
+                    : Theme.TextPrimary;
+                buttons[i].BorderColor = selected ? Color.Transparent : Theme.Border;
+                buttons[i].Invalidate();
+            }
+        }
+
+        private AccountRow AddRow(string name, string when)
+        {
+            AccountRow row = new AccountRow(name, when);
+            row.DeleteRequested += delegate
+            {
+                rows.Remove(row);
+                rowsHost.Controls.Remove(row);
+                row.Dispose();
+                RelayoutRows();
+                errorLabel.Text = "";
+            };
+            rows.Add(row);
+            rowsHost.Controls.Add(row);
+            return row;
+        }
+
+        private void RelayoutRows()
+        {
+            if (layoutBusy) return;
+            layoutBusy = true;
+            try
+            {
+                rowsHost.SetContentHeight(RowsContentHeight());
+                RepositionRows();
+            }
+            finally
+            {
+                layoutBusy = false;
+            }
+        }
+
+        private int RowsContentHeight()
+        {
+            if (rows.Count == 0) return 0;
+            return rows.Count * Theme.S(44) + (rows.Count - 1) * Theme.S(8);
+        }
+
+        private void RepositionRows()
+        {
+            int width = rowsHost.ClientSize.Width;
+            if (RowsContentHeight() > rowsHost.ClientSize.Height) width -= Theme.S(12);
+            width = Math.Max(Theme.S(240), width - 1);
+
+            int y = 0;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                rows[i].SetBounds(0, y - rowsHost.ScrollY, width, Theme.S(44));
+                y += Theme.S(44) + Theme.S(8);
+            }
+        }
+
+        private Label MakeLabel(string text, Font font, Color color, int x, int y, int width, int height,
+            ContentAlignment align)
+        {
+            Label label = new Label();
+            label.AutoSize = false;
+            label.Text = text;
+            label.Font = font;
+            label.ForeColor = color;
+            label.BackColor = Theme.Bg;
+            label.TextAlign = align;
+            label.SetBounds(x, y, width, height);
+            return label;
+        }
+
+        private void SaveAndClose()
+        {
+            TimeSpan start;
+            TimeSpan end;
+            if (!Config.TryParseTime(startCard.Value, out start))
+            {
+                ShowError("上班时间格式不正确，请使用 HH:mm，例如 09:30");
+                return;
+            }
+            if (!Config.TryParseTime(endCard.Value, out end))
+            {
+                ShowError("下班时间格式不正确，请使用 HH:mm，例如 20:00");
+                return;
+            }
+            if (start == end)
+            {
+                ShowError("上下班时间不能相同");
+                return;
+            }
+
+            TimeSpan lunchStart = cfg.LunchStart;
+            TimeSpan lunchEnd = cfg.LunchEnd;
+            if (lunchToggle.Checked)
+            {
+                if (!Config.TryParseTime(lunchStartCard.Value, out lunchStart))
+                {
+                    ShowError("午休开始时间格式不正确，请使用 HH:mm，例如 12:00");
+                    return;
+                }
+                if (!Config.TryParseTime(lunchEndCard.Value, out lunchEnd))
+                {
+                    ShowError("午休结束时间格式不正确，请使用 HH:mm，例如 13:00");
+                    return;
+                }
+                if (lunchStart == lunchEnd)
+                {
+                    ShowError("午休开始和结束时间不能相同");
+                    return;
+                }
+            }
+
+            List<Account> accounts = new List<Account>();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                AccountRow row = rows[i];
+                string name = row.NameValue.Trim();
+                string when = row.WhenValue.Trim();
+                if (name.Length == 0 && when.Length == 0) continue;
+                if (name.Length == 0)
+                {
+                    ShowError("第 " + (i + 1) + " 行倒计时缺少名称");
+                    return;
+                }
+                DateTime expiry;
+                if (!Config.TryParseWhen(when, out expiry))
+                {
+                    ShowError("第 " + (i + 1) + " 行倒计时的时间格式不正确，例如 2026-11-13 20:00");
+                    return;
+                }
+                accounts.Add(new Account(name, expiry));
+            }
+
+            Config updated = new Config();
+            updated.Start = start;
+            updated.End = end;
+            updated.LunchEnabled = lunchToggle.Checked;
+            updated.LunchStart = lunchStart;
+            updated.LunchEnd = lunchEnd;
+            updated.AutoStart = autoToggle.Checked;
+            updated.ThemeMode = themeMode;
+            updated.Hotkey = hotkeyField.Value;
+            updated.Accounts = accounts;
+            updated.Save();
+            Startup.Apply(updated.AutoStart);
+
+            if (onSaved != null) onSaved(updated);
+            Close();
+        }
+
+        private void ShowError(string message)
+        {
+            errorLabel.Text = message;
+        }
+
+        private void UpdateRegion()
+        {
+            using (GraphicsPath path = Theme.RoundRect(new RectangleF(0, 0, Width, Height), Theme.S(14)))
+            {
+                Region old = Region;
+                Region = new Region(path);
+                if (old != null) old.Dispose();
+            }
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Theme.Bg);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            using (GraphicsPath path = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f), Theme.S(14)))
+            using (Pen pen = new Pen(Theme.Border))
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                e.Graphics.DrawPath(pen, path);
+            }
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left) Native.DragWindow(this);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape)
+            {
+                if (hotkeyField != null && hotkeyField.IsCapturing) return;
+                Close();
+                return;
+            }
+            base.OnKeyDown(e);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            UpdateRegion();
+        }
+    }
+}

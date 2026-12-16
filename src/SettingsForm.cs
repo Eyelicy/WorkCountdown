@@ -33,8 +33,12 @@ namespace WorkCountdown
         private Label errorLabel;
         private PillButton saveButton;
         private PillButton cancelButton;
+        private Label updateStatusLabel;
+        private PillButton updateButton;
         private readonly List<AccountRow> rows = new List<AccountRow>();
         private bool layoutBusy;
+
+        public event EventHandler UpdateCheckRequested;
 
         public SettingsForm(Config cfg, Action<Config> onSaved)
         {
@@ -52,7 +56,7 @@ namespace WorkCountdown
             KeyPreview = true;
             Text = "设置";
             Font = Theme.Ui(9f, FontStyle.Regular);
-            ClientSize = new Size(Theme.S(470), Theme.S(748));
+            ClientSize = new Size(Theme.S(470), Theme.S(800));
 
             fontTitle = Theme.Ui(15f, FontStyle.Bold);
             fontSection = Theme.Ui(8.5f, FontStyle.Bold);
@@ -180,18 +184,37 @@ namespace WorkCountdown
             hotkeyField.SetBounds(Theme.S(248), Theme.S(616), Theme.S(198), Theme.S(44));
             Controls.Add(hotkeyField);
 
+            Controls.Add(MakeLabel("更新检测", fontLabel, Theme.TextPrimary,
+                Theme.S(24), Theme.S(668), Theme.S(80), Theme.S(40), ContentAlignment.MiddleLeft));
+
+            updateStatusLabel = MakeLabel("当前版本 v" + AppVersion.Current, fontHint, Theme.TextSecondary,
+                Theme.S(104), Theme.S(668), Theme.S(222), Theme.S(40), ContentAlignment.MiddleLeft);
+            Controls.Add(updateStatusLabel);
+
+            updateButton = new PillButton("检查更新");
+            updateButton.FillColor = Theme.Card;
+            updateButton.TextColor = Theme.TextPrimary;
+            updateButton.BorderColor = Theme.Border;
+            updateButton.Font = Theme.Ui(9f, FontStyle.Bold);
+            updateButton.SetBounds(Theme.S(336), Theme.S(668), Theme.S(110), Theme.S(40));
+            updateButton.Click += delegate
+            {
+                if (UpdateCheckRequested != null) UpdateCheckRequested(this, EventArgs.Empty);
+            };
+            Controls.Add(updateButton);
+
             tips = new ToolTip();
             tips.SetToolTip(hotkeyField, "点击后按下组合键设置；按 Delete 清除，Esc 取消");
 
             errorLabel = MakeLabel("", fontError, Theme.Danger,
-                Theme.S(24), Theme.S(668), Theme.S(422), Theme.S(22), ContentAlignment.MiddleLeft);
+                Theme.S(24), Theme.S(716), Theme.S(422), Theme.S(22), ContentAlignment.MiddleLeft);
             Controls.Add(errorLabel);
 
             saveButton = new PillButton("保存");
             saveButton.FillColor = Theme.Green;
             saveButton.TextColor = Theme.IsLight ? Color.White : Color.FromArgb(8, 20, 12);
             saveButton.Font = Theme.Ui(9.5f, FontStyle.Bold);
-            saveButton.SetBounds(Theme.S(336), Theme.S(696), Theme.S(110), Theme.S(40));
+            saveButton.SetBounds(Theme.S(336), Theme.S(744), Theme.S(110), Theme.S(40));
             saveButton.Click += delegate { SaveAndClose(); };
             Controls.Add(saveButton);
 
@@ -199,11 +222,24 @@ namespace WorkCountdown
             cancelButton.FillColor = Theme.Card;
             cancelButton.TextColor = Theme.TextPrimary;
             cancelButton.BorderColor = Theme.Border;
-            cancelButton.SetBounds(Theme.S(230), Theme.S(696), Theme.S(96), Theme.S(40));
+            cancelButton.SetBounds(Theme.S(230), Theme.S(744), Theme.S(96), Theme.S(40));
             cancelButton.Click += delegate { Close(); };
             Controls.Add(cancelButton);
 
             UpdateThemeButtons();
+        }
+
+        public void SetUpdateStatus(string text, bool busy)
+        {
+            if (updateStatusLabel == null || updateStatusLabel.IsDisposed) return;
+            updateStatusLabel.Text = text;
+            updateStatusLabel.ForeColor = busy ? Theme.TextSecondary : Theme.TextPrimary;
+            updateStatusLabel.Invalidate();
+            if (updateButton != null && !updateButton.IsDisposed)
+            {
+                updateButton.Text = busy ? "请稍候" : "检查更新";
+                updateButton.Invalidate();
+            }
         }
 
         private PillButton MakeThemeButton(string text, int x, int y, string mode)

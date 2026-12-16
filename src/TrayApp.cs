@@ -88,7 +88,7 @@ namespace WorkCountdown
             updateTimer.Tick += delegate
             {
                 updateTimer.Stop();
-                BeginUpdateCheck(false);
+                BeginUpdateCheck(false, false);
             };
             updateTimer.Start();
 
@@ -204,7 +204,7 @@ namespace WorkCountdown
             menu.Items.Add(dirItem);
 
             SpecMenuItem updateItem = new SpecMenuItem(Simple("检查更新", false));
-            updateItem.Click += delegate { BeginUpdateCheck(true); };
+            updateItem.Click += delegate { BeginUpdateCheck(true, false); };
             menu.Items.Add(updateItem);
 
             menu.Items.Add(new ToolStripSeparator());
@@ -359,19 +359,42 @@ namespace WorkCountdown
                 ApplyHotkey(true);
                 RefreshMenuData();
             });
+            settings.UpdateCheckRequested += delegate { BeginUpdateCheck(true, true); };
             settings.FormClosed += delegate { settings = null; };
+            if (availableUpdate != null)
+            {
+                settings.SetUpdateStatus("发现新版本 v" + availableUpdate.Version, false);
+            }
             settings.Show();
             settings.Activate();
         }
 
-        private void BeginUpdateCheck(bool manual)
+        private IWin32Window DialogOwner
+        {
+            get
+            {
+                if (settings != null && !settings.IsDisposed && settings.Visible) return settings;
+                return panel;
+            }
+        }
+
+        private void SetSettingsUpdateStatus(string text, bool busy)
+        {
+            if (settings != null && !settings.IsDisposed) settings.SetUpdateStatus(text, busy);
+        }
+
+        private void BeginUpdateCheck(bool manual, bool fromSettings)
         {
             if (updating)
             {
                 if (manual)
                 {
-                    MessageBox.Show(panel, "正在下载更新，请稍候…", "WorkCountdown 更新",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    if (fromSettings) SetSettingsUpdateStatus("正在下载更新，请稍候…", true);
+                    else
+                    {
+                        MessageBox.Show(DialogOwner, "正在下载更新，请稍候…", "WorkCountdown 更新",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
                 }
                 return;
             }
@@ -379,13 +402,18 @@ namespace WorkCountdown
             {
                 if (manual)
                 {
-                    MessageBox.Show(panel, "正在检查更新，请稍候…", "WorkCountdown 更新",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    if (fromSettings) SetSettingsUpdateStatus("正在检查更新…", true);
+                    else
+                    {
+                        MessageBox.Show(DialogOwner, "正在检查更新，请稍候…", "WorkCountdown 更新",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
                 }
                 return;
             }
 
             checkingUpdate = true;
+            if (fromSettings) SetSettingsUpdateStatus("正在检查更新…", true);
             System.Threading.ThreadPool.QueueUserWorkItem(delegate(object state)
             {
                 UpdateInfo info = null;
@@ -402,7 +430,7 @@ namespace WorkCountdown
                 {
                     panel.BeginInvoke((MethodInvoker)delegate
                     {
-                        OnUpdateCheckFinished(manual, info, error);
+                        OnUpdateCheckFinished(manual, fromSettings, info, error);
                     });
                 }
                 catch
@@ -412,23 +440,25 @@ namespace WorkCountdown
             });
         }
 
-        private void OnUpdateCheckFinished(bool manual, UpdateInfo info, string error)
+        private void OnUpdateCheckFinished(bool manual, bool fromSettings, UpdateInfo info, string error)
         {
             checkingUpdate = false;
             if (error != null)
             {
+                if (fromSettings) SetSettingsUpdateStatus("检查失败", false);
                 if (manual)
                 {
-                    MessageBox.Show(panel, "检查更新失败：\n" + error, "WorkCountdown 更新",
+                    MessageBox.Show(DialogOwner, "检查更新失败：\n" + error, "WorkCountdown 更新",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 return;
             }
             if (info == null)
             {
+                if (fromSettings) SetSettingsUpdateStatus("检查失败", false);
                 if (manual)
                 {
-                    MessageBox.Show(panel, "检查更新失败：版本信息为空", "WorkCountdown 更新",
+                    MessageBox.Show(DialogOwner, "检查更新失败：版本信息为空", "WorkCountdown 更新",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 return;
@@ -437,7 +467,8 @@ namespace WorkCountdown
             if (!UpdateService.IsNewer(info.Version, AppVersion.Current))
             {
                 availableUpdate = null;
-                if (manual)
+                SetSettingsUpdateStatus("已是最新版本 v" + AppVersion.Current, false);
+                if (manual && !fromSettings)
                 {
                     MessageBox.Show(panel, "当前已是最新版本（v" + AppVersion.Current + "）。",
                         "WorkCountdown 更新", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -446,6 +477,7 @@ namespace WorkCountdown
             }
 
             availableUpdate = info;
+            SetSettingsUpdateStatus("发现新版本 v" + info.Version, false);
             if (!manual)
             {
                 try
@@ -464,13 +496,14 @@ namespace WorkCountdown
         private void PromptInstallUpdate(UpdateInfo info)
         {
             if (info == null || updating) return;
-            DialogResult result = MessageBox.Show(panel,
+            DialogResult result = MessageBox.Show(DialogOwner,
                 "发现新版本 v" + info.Version + "\n当前版本 v" + AppVersion.Current +
                 "\n\n是否立即下载并安装更新？程序会自动校验文件并重启。",
                 "WorkCountdown 更新", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if (result != DialogResult.Yes) return;
 
             updating = true;
+            SetSettingsUpdateStatus("正在下载 v" + info.Version + "…", true);
             try
             {
                 tray.ShowBalloonTip(4000, "正在下载更新",
@@ -511,7 +544,8 @@ namespace WorkCountdown
             if (error != null)
             {
                 updating = false;
-                MessageBox.Show(panel,
+                SetSettingsUpdateStatus("更新失败", false);
+                MessageBox.Show(DialogOwner,
                     "更新下载失败：\n" + error + "\n\n请稍后重试，或前往 GitHub Releases 手动下载。",
                     "WorkCountdown 更新", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
@@ -523,7 +557,8 @@ namespace WorkCountdown
             catch (Exception ex)
             {
                 updating = false;
-                MessageBox.Show(panel,
+                SetSettingsUpdateStatus("更新失败", false);
+                MessageBox.Show(DialogOwner,
                     "更新安装失败：\n" + ex.Message + "\n\n请前往 GitHub Releases 手动下载最新版本。",
                     "WorkCountdown 更新", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;

@@ -1427,7 +1427,14 @@ namespace WorkCountdown
                     {
                         g.FillPath(brush, path);
                     }
-                    DrawDigits(g, text, width, height, scale);
+                    if (string.Equals(text, "done", StringComparison.OrdinalIgnoreCase))
+                    {
+                        DrawCheck(g, width, height, scale);
+                    }
+                    else
+                    {
+                        DrawDigits(g, text, width, height, scale);
+                    }
                 }
                 IntPtr handle = bmp.GetHicon();
                 try
@@ -1441,6 +1448,23 @@ namespace WorkCountdown
                 {
                     Native.DestroyIcon(handle);
                 }
+            }
+        }
+
+        private static void DrawCheck(Graphics g, int width, int height, float scale)
+        {
+            PointF[] points =
+            {
+                new PointF(width / 2f - 3.7f * scale, height / 2f + 0.1f * scale),
+                new PointF(width / 2f - 1.1f * scale, height / 2f + 2.7f * scale),
+                new PointF(width / 2f + 3.9f * scale, height / 2f - 2.7f * scale)
+            };
+            using (Pen pen = new Pen(Color.FromArgb(8, 24, 12), 2.0f * scale))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                g.DrawLines(pen, points);
             }
         }
 

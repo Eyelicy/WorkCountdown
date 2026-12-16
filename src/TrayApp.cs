@@ -137,11 +137,12 @@ namespace WorkCountdown
             string iconText;
             if (state.OffWork)
             {
-                iconText = "0";
+                iconText = "done";
             }
             else
             {
-                int hours = (int)Math.Floor(state.Remaining.TotalHours);
+                int hours = (int)Math.Ceiling(state.Remaining.TotalHours);
+                if (hours < 1) hours = 1;
                 if (hours > 99) hours = 99;
                 iconText = hours.ToString();
             }

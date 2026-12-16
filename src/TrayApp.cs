@@ -22,6 +22,10 @@ namespace WorkCountdown
         private string lastTip = "";
         private string lastIconText = "";
         private bool suppressMouseUp;
+        private Timer updateTimer;
+        private bool checkingUpdate;
+        private bool updating;
+        private UpdateInfo availableUpdate;
 
         private SpecMenuItem statusItem;
         private SpecMenuItem showItem;
@@ -43,6 +47,7 @@ namespace WorkCountdown
             }
 
             panel = new PanelForm(cfg);
+            IntPtr panelHandle = panel.Handle;
             panel.SettingsRequested += delegate { ShowSettings(); };
             panel.ExitRequested += delegate { ExitApp(); };
 
@@ -61,6 +66,10 @@ namespace WorkCountdown
             tray.Text = "下班倒计时";
             tray.MouseUp += TrayMouseUp;
             tray.MouseDoubleClick += TrayMouseDoubleClick;
+            tray.BalloonTipClicked += delegate
+            {
+                if (availableUpdate != null && !updating) PromptInstallUpdate(availableUpdate);
+            };
             tray.Visible = true;
             lastIconText = "0";
 
@@ -73,6 +82,15 @@ namespace WorkCountdown
             timer.Tick += delegate { Tick(); };
             timer.Start();
             Tick();
+
+            updateTimer = new Timer();
+            updateTimer.Interval = 5000;
+            updateTimer.Tick += delegate
+            {
+                updateTimer.Stop();
+                BeginUpdateCheck(false);
+            };
+            updateTimer.Start();
 
             if (showPanel) panel.ShowNearTray();
         }
@@ -184,6 +202,10 @@ namespace WorkCountdown
             SpecMenuItem dirItem = new SpecMenuItem(Simple("打开配置目录", false));
             dirItem.Click += delegate { OpenConfigDir(); };
             menu.Items.Add(dirItem);
+
+            SpecMenuItem updateItem = new SpecMenuItem(Simple("检查更新", false));
+            updateItem.Click += delegate { BeginUpdateCheck(true); };
+            menu.Items.Add(updateItem);
 
             menu.Items.Add(new ToolStripSeparator());
 
@@ -342,6 +364,173 @@ namespace WorkCountdown
             settings.Activate();
         }
 
+        private void BeginUpdateCheck(bool manual)
+        {
+            if (updating)
+            {
+                if (manual)
+                {
+                    MessageBox.Show(panel, "正在下载更新，请稍候…", "WorkCountdown 更新",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return;
+            }
+            if (checkingUpdate)
+            {
+                if (manual)
+                {
+                    MessageBox.Show(panel, "正在检查更新，请稍候…", "WorkCountdown 更新",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return;
+            }
+
+            checkingUpdate = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate(object state)
+            {
+                UpdateInfo info = null;
+                string error = null;
+                try
+                {
+                    info = UpdateService.FetchLatest();
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                }
+                try
+                {
+                    panel.BeginInvoke((MethodInvoker)delegate
+                    {
+                        OnUpdateCheckFinished(manual, info, error);
+                    });
+                }
+                catch
+                {
+                    checkingUpdate = false;
+                }
+            });
+        }
+
+        private void OnUpdateCheckFinished(bool manual, UpdateInfo info, string error)
+        {
+            checkingUpdate = false;
+            if (error != null)
+            {
+                if (manual)
+                {
+                    MessageBox.Show(panel, "检查更新失败：\n" + error, "WorkCountdown 更新",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                return;
+            }
+            if (info == null)
+            {
+                if (manual)
+                {
+                    MessageBox.Show(panel, "检查更新失败：版本信息为空", "WorkCountdown 更新",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                return;
+            }
+
+            if (!UpdateService.IsNewer(info.Version, AppVersion.Current))
+            {
+                availableUpdate = null;
+                if (manual)
+                {
+                    MessageBox.Show(panel, "当前已是最新版本（v" + AppVersion.Current + "）。",
+                        "WorkCountdown 更新", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return;
+            }
+
+            availableUpdate = info;
+            if (!manual)
+            {
+                try
+                {
+                    tray.ShowBalloonTip(6000, "发现新版本 v" + info.Version,
+                        "点击此通知或右键托盘图标选择「检查更新」进行升级。", ToolTipIcon.Info);
+                }
+                catch
+                {
+                }
+                return;
+            }
+            PromptInstallUpdate(info);
+        }
+
+        private void PromptInstallUpdate(UpdateInfo info)
+        {
+            if (info == null || updating) return;
+            DialogResult result = MessageBox.Show(panel,
+                "发现新版本 v" + info.Version + "\n当前版本 v" + AppVersion.Current +
+                "\n\n是否立即下载并安装更新？程序会自动校验文件并重启。",
+                "WorkCountdown 更新", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (result != DialogResult.Yes) return;
+
+            updating = true;
+            try
+            {
+                tray.ShowBalloonTip(4000, "正在下载更新",
+                    "新版本 v" + info.Version + " 正在后台下载…", ToolTipIcon.Info);
+            }
+            catch
+            {
+            }
+
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate(object state)
+            {
+                string path = null;
+                string error = null;
+                try
+                {
+                    path = UpdateService.Download(info);
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                }
+                try
+                {
+                    panel.BeginInvoke((MethodInvoker)delegate
+                    {
+                        OnUpdateDownloaded(path, error);
+                    });
+                }
+                catch
+                {
+                    updating = false;
+                }
+            });
+        }
+
+        private void OnUpdateDownloaded(string path, string error)
+        {
+            if (error != null)
+            {
+                updating = false;
+                MessageBox.Show(panel,
+                    "更新下载失败：\n" + error + "\n\n请稍后重试，或前往 GitHub Releases 手动下载。",
+                    "WorkCountdown 更新", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            try
+            {
+                UpdateService.ApplyAndRestart(path);
+            }
+            catch (Exception ex)
+            {
+                updating = false;
+                MessageBox.Show(panel,
+                    "更新安装失败：\n" + ex.Message + "\n\n请前往 GitHub Releases 手动下载最新版本。",
+                    "WorkCountdown 更新", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            ExitApp();
+        }
+
         private void ToggleAutoStart()
         {
             cfg.AutoStart = !cfg.AutoStart;
@@ -365,6 +554,12 @@ namespace WorkCountdown
         private void ExitApp()
         {
             if (timer != null) timer.Stop();
+            if (updateTimer != null)
+            {
+                updateTimer.Stop();
+                updateTimer.Dispose();
+                updateTimer = null;
+            }
             if (hotkeyWindow != null)
             {
                 Native.UnregisterHotKey(hotkeyWindow.Handle, HotkeyId);
@@ -398,6 +593,7 @@ namespace WorkCountdown
                 {
                 }
                 if (timer != null) timer.Dispose();
+                if (updateTimer != null) updateTimer.Dispose();
                 if (hotkeyWindow != null)
                 {
                     Native.UnregisterHotKey(hotkeyWindow.Handle, HotkeyId);

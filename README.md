@@ -50,12 +50,27 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 脚本会重新生成 `app.ico`，并将全部 `src\*.cs` 编译为 `下班倒计时.exe`，输出到**项目根目录的上一级目录**。运行该 exe 即可启动程序。
 
+本地编译默认版本号为 `1.0.0`，也可以指定版本（自动更新会用它和线上版本比较）：
+
+```powershell
+.\build.ps1 -Version 1.2.0
+```
+
 ### 使用
 
 1. 运行 `下班倒计时.exe`，主面板默认显示在屏幕右下角，同时出现系统托盘图标。
 2. **左键单击托盘图标**或按全局快捷键（默认 `Ctrl + Shift + D`）显示 / 隐藏面板。
 3. **右键单击托盘图标**可打开菜单：查看倒计时、显示 / 隐藏面板、打开设置、切换开机自启、打开配置目录、退出。
 4. **右键单击面板**可打开设置、隐藏面板或退出；按 `Esc` 也可隐藏面板。
+
+### 自动更新
+
+- 程序启动约 5 秒后会自动检查 GitHub 最新版本，发现新版本时通过托盘气泡提示
+- 右键单击托盘图标选择「检查更新」可手动检查；有新版本时会询问是否下载并安装
+- 更新包下载到临时目录并校验 SHA-256，校验通过后自动替换当前 exe 并重启
+- 更新过程保留 `%APPDATA%\WorkCountdown\config.ini` 中的全部配置
+- 自动更新要求当前 exe 所在目录可写；如果放到 `Program Files` 等受保护目录，更新可能失败，此时请手动下载
+- Release 中的 `version.json` 由 GitHub Actions 自动生成，包含版本号、下载地址和 SHA-256
 
 ## 使用说明
 
@@ -119,6 +134,8 @@ hotkey=Ctrl+Shift+D
 WorkCountdown/
 ├── src/
 │   ├── Program.cs         程序入口，单实例互斥
+│   ├── AppVersion.cs      读取编译时注入的版本号
+│   ├── UpdateService.cs   检查更新、下载校验与自替换重启
 │   ├── TrayApp.cs         托盘图标、全局定时刷新与托盘菜单
 │   ├── PanelForm.cs       无边框置顶倒计时面板
 │   ├── SettingsForm.cs    设置界面

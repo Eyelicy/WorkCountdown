@@ -21,6 +21,7 @@ namespace WorkCountdown
         private Hotkey activeHotkey = new Hotkey();
         private string lastTip = "";
         private string lastIconText = "";
+        private bool suppressMouseUp;
 
         private SpecMenuItem statusItem;
         private SpecMenuItem showItem;
@@ -59,6 +60,7 @@ namespace WorkCountdown
             tray.Icon = IconFactory.Create("0");
             tray.Text = "下班倒计时";
             tray.MouseUp += TrayMouseUp;
+            tray.MouseDoubleClick += TrayMouseDoubleClick;
             tray.Visible = true;
             lastIconText = "0";
 
@@ -291,8 +293,21 @@ namespace WorkCountdown
         private void TrayMouseUp(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
+            // 双击时第二次 MouseUp 会跟在 MouseDoubleClick 之后，吞掉它避免把刚打开的面板又切回隐藏
+            if (suppressMouseUp)
+            {
+                suppressMouseUp = false;
+                return;
+            }
             if (panel.Visible) panel.Hide();
             else panel.ShowNearTray();
+        }
+
+        private void TrayMouseDoubleClick(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            suppressMouseUp = true;
+            panel.ShowNearTray();
         }
 
         private void SystemThemeChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)

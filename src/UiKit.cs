@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Windows.Forms;
 
 namespace WorkCountdown
@@ -1389,30 +1390,44 @@ namespace WorkCountdown
 
     internal static class IconFactory
     {
+        // a b c d e f g 七段数码管对应的位掩码（bit0 = a，bit6 = g）
+        private static readonly byte[] DigitSegments =
+        {
+            0x3F, // 0: a b c d e f
+            0x06, // 1: b c
+            0x5B, // 2: a b d e g
+            0x4F, // 3: a b c d g
+            0x66, // 4: b c f g
+            0x6D, // 5: a c d f g
+            0x7D, // 6: a c d e f g
+            0x07, // 7: a b c
+            0x7F, // 8: a b c d e f g
+            0x6F  // 9: a b c d f g
+        };
+
         public static Icon Create(string text)
         {
-            using (Bitmap bmp = new Bitmap(16, 16))
+            // 按系统托盘小图标的实际像素尺寸绘制，避免高 DPI 下 16×16 被拉伸导致发虚
+            Size size = SystemInformation.SmallIconSize;
+            int width = Math.Max(16, size.Width);
+            int height = Math.Max(16, size.Height);
+            using (Bitmap bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb))
             {
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                     g.Clear(Color.Transparent);
+                    float scale = Math.Min(width, height) / 16f;
+                    float inset = Math.Max(0.5f, 0.5f * scale);
                     // 托盘图标固定使用亮绿色，保证任务栏上清晰可见（不随主题变化）
-                    using (GraphicsPath path = Theme.RoundRect(new RectangleF(0.5f, 0.5f, 15f, 15f), 4f))
+                    using (GraphicsPath path = Theme.RoundRect(
+                        new RectangleF(inset, inset, width - inset * 2f, height - inset * 2f), 4f * scale))
                     using (SolidBrush brush = new SolidBrush(Color.FromArgb(62, 224, 122)))
                     {
                         g.FillPath(brush, path);
                     }
-                    if (!string.IsNullOrEmpty(text))
-                    {
-                        using (Font font = new Font("Segoe UI", 8.5f, FontStyle.Bold, GraphicsUnit.Pixel))
-                        {
-                            TextRenderer.DrawText(g, text, font, new Rectangle(0, 0, 16, 16),
-                                Color.FromArgb(8, 24, 12),
-                                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-                                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-                        }
-                    }
+                    DrawDigits(g, text, width, height, scale);
                 }
                 IntPtr handle = bmp.GetHicon();
                 try
@@ -1427,6 +1442,56 @@ namespace WorkCountdown
                     Native.DestroyIcon(handle);
                 }
             }
+        }
+
+        private static void DrawDigits(Graphics g, string text, int width, int height, float scale)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+
+            string digits = text.Length > 2 ? text.Substring(0, 2) : text;
+            bool two = digits.Length == 2;
+            // 两位数字更窄，单个数字可以画得更大更清楚
+            float thickness = (two ? 1.42f : 1.62f) * scale;
+            float digitW = (two ? 4.9f : 6.2f) * scale;
+            float digitH = (two ? 9.4f : 10.2f) * scale;
+            float gap = (two ? 1.1f : 0f) * scale;
+            float totalW = digits.Length * digitW + (digits.Length - 1) * gap;
+            float x = (width - totalW) / 2f;
+            float y = (height - digitH) / 2f;
+
+            using (Pen pen = new Pen(Color.FromArgb(8, 24, 12), thickness))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                for (int i = 0; i < digits.Length; i++)
+                {
+                    int digit = digits[i] - '0';
+                    if (digit >= 0 && digit <= 9)
+                    {
+                        DrawDigit(g, pen, digit, x + i * (digitW + gap), y, digitW, digitH, thickness);
+                    }
+                }
+            }
+        }
+
+        private static void DrawDigit(Graphics g, Pen pen, int digit, float x, float y, float w, float h, float t)
+        {
+            byte mask = DigitSegments[digit];
+            float left = x + t / 2f;
+            float right = x + w - t / 2f;
+            float top = y + t / 2f;
+            float bottom = y + h - t / 2f;
+            float mid = (top + bottom) / 2f;
+            float pad = t * 0.55f;
+
+            if ((mask & 0x01) != 0) g.DrawLine(pen, left + pad, top, right - pad, top);
+            if ((mask & 0x02) != 0) g.DrawLine(pen, right, top + pad, right, mid - pad);
+            if ((mask & 0x04) != 0) g.DrawLine(pen, right, mid + pad, right, bottom - pad);
+            if ((mask & 0x08) != 0) g.DrawLine(pen, left + pad, bottom, right - pad, bottom);
+            if ((mask & 0x10) != 0) g.DrawLine(pen, left, mid + pad, left, bottom - pad);
+            if ((mask & 0x20) != 0) g.DrawLine(pen, left, top + pad, left, mid - pad);
+            if ((mask & 0x40) != 0) g.DrawLine(pen, left + pad, mid, right - pad, mid);
         }
     }
 }

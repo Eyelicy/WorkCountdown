@@ -25,6 +25,15 @@
 
 ## 快速开始
 
+### 下载
+
+前往 [Releases](https://github.com/Eyelicy/WorkCountdown/releases/latest) 下载最新版本：
+
+- `WorkCountdown-windows.zip`：解压后运行 `WorkCountdown.exe`
+- `WorkCountdown.exe`：可直接运行的独立程序
+
+每次向 `main` 分支推送代码时，GitHub Actions 会自动编译并发布一个新的版本；推送 `v*` 标签（例如 `v1.2.0`）则会使用该标签发布指定版本。
+
 ### 编译
 
 在项目目录中打开 PowerShell，执行：
@@ -123,5 +132,6 @@ WorkCountdown/
 │   └── Startup.cs         开机自启注册表操作
 ├── app.ico                应用图标（由 build.ps1 生成）
 ├── build.ps1              PowerShell 编译脚本
+├── .github/workflows/release.yml  GitHub Actions 自动构建与发布
 └── README.md
 ```

@@ -1,0 +1,59 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number) }}
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $exe = Join-Path (Split-Path -Parent $PWD.Path) '下班倒计时.exe'
+          if (-not (Test-Path -LiteralPath $exe)) {
+            throw "构建产物不存在: $exe"
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -LiteralPath $exe -Destination 'dist\WorkCountdown.exe'
+          Compress-Archive -LiteralPath 'dist\WorkCountdown.exe' -DestinationPath 'dist\WorkCountdown-windows.zip' -Force
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: WorkCountdown ${{ env.RELEASE_TAG }}
+          body: |
+            ## 下载
+
+            下载 `WorkCountdown-windows.zip`，解压后双击 `WorkCountdown.exe` 即可运行（Windows 自带 .NET Framework 4.x，无需额外安装）。
+
+            - 分支 / 标签：`${{ github.ref_name }}`
+            - 提交：`${{ github.sha }}`
+          files: |
+            dist/WorkCountdown-windows.zip
+            dist/WorkCountdown.exe
+          generate_release_notes: true

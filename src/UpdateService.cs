@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Net.Cache;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -24,6 +25,8 @@ namespace WorkCountdown
         private const string RepoName = "WorkCountdown";
         private const string VersionInfoUrl =
             "https://github.com/Eyelicy/WorkCountdown/releases/latest/download/version.json";
+        private const string ApiLatestUrl =
+            "https://api.github.com/repos/Eyelicy/WorkCountdown/releases/latest";
         private const string FallbackExeUrl =
             "https://github.com/Eyelicy/WorkCountdown/releases/latest/download/WorkCountdown.exe";
 
@@ -41,7 +44,49 @@ namespace WorkCountdown
 
         public static UpdateInfo FetchLatest()
         {
-            string json = HttpGetString(VersionInfoUrl, 12000);
+            UpdateInfo direct = null;
+            UpdateInfo viaApi = null;
+            Exception directError = null;
+            try
+            {
+                // 同时用 GitHub API 定位最新标签，避免 releases/latest 的 CDN 缓存延迟
+                direct = ParseInfo(HttpGetString(WithNonce(VersionInfoUrl), 12000, "application/json"));
+            }
+            catch (Exception ex)
+            {
+                directError = ex;
+            }
+            try
+            {
+                viaApi = FetchViaApi();
+            }
+            catch
+            {
+            }
+            if (direct != null && viaApi != null)
+            {
+                return CompareVersions(viaApi.Version, direct.Version) > 0 ? viaApi : direct;
+            }
+            if (viaApi != null) return viaApi;
+            if (direct != null) return direct;
+            throw new InvalidOperationException(directError != null ? directError.Message : "获取版本信息失败");
+        }
+
+        private static UpdateInfo FetchViaApi()
+        {
+            string apiJson = HttpGetString(WithNonce(ApiLatestUrl), 12000, "application/vnd.github+json");
+            string tag = JsonString(apiJson, "tag_name");
+            if (string.IsNullOrEmpty(tag) || !Regex.IsMatch(tag, "^[0-9A-Za-z._-]+$"))
+            {
+                throw new InvalidDataException("无法获取最新版本标签");
+            }
+            string infoUrl = "https://github.com/" + RepoOwner + "/" + RepoName +
+                             "/releases/download/" + Uri.EscapeDataString(tag) + "/version.json";
+            return ParseInfo(HttpGetString(WithNonce(infoUrl), 12000, "application/json"));
+        }
+
+        private static UpdateInfo ParseInfo(string json)
+        {
             UpdateInfo info = new UpdateInfo();
             info.Version = JsonString(json, "version");
             info.Tag = JsonString(json, "tag");
@@ -105,6 +150,9 @@ namespace WorkCountdown
                 request.Timeout = 30000;
                 request.ReadWriteTimeout = 30000;
                 request.AllowAutoRedirect = true;
+                request.CachePolicy = new HttpRequestCachePolicy(HttpRequestCacheLevel.NoCacheNoStore);
+                request.Headers[HttpRequestHeader.CacheControl] = "no-cache";
+                request.Headers[HttpRequestHeader.Pragma] = "no-cache";
                 using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
                 using (Stream input = response.GetResponseStream())
                 using (FileStream output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -217,14 +265,23 @@ namespace WorkCountdown
             }
         }
 
-        private static string HttpGetString(string url, int timeoutMs)
+        private static string WithNonce(string url)
+        {
+            return url + (url.IndexOf('?') >= 0 ? "&" : "?") + "ts=" +
+                   DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static string HttpGetString(string url, int timeoutMs, string accept)
         {
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
             request.UserAgent = "WorkCountdown/" + AppVersion.Current;
-            request.Accept = "application/json";
+            request.Accept = accept;
             request.Timeout = timeoutMs;
             request.ReadWriteTimeout = timeoutMs;
             request.AllowAutoRedirect = true;
+            request.CachePolicy = new HttpRequestCachePolicy(HttpRequestCacheLevel.NoCacheNoStore);
+            request.Headers[HttpRequestHeader.CacheControl] = "no-cache";
+            request.Headers[HttpRequestHeader.Pragma] = "no-cache";
             using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
             using (Stream stream = response.GetResponseStream())
             using (StreamReader reader = new StreamReader(stream, Encoding.UTF8, true))

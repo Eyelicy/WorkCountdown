@@ -263,7 +263,7 @@ namespace WorkCountdown
             Controls.Add(salaryDailyButton);
             RegisterRotationShift(salaryDailyButton);
 
-            Label salaryHint = MakeLabel("按工作日：除以当月周一至周五天数；按每日：除以当月自然日数",
+            Label salaryHint = MakeLabel("按工作日：扣除法定节假日并计入调休补班；按每日：÷ 当月自然日数",
                 fontHint, Theme.TextSecondary,
                 Theme.S(24), Theme.S(738), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft);
             Controls.Add(salaryHint);

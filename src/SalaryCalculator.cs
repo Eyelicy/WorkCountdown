@@ -22,11 +22,11 @@ namespace WorkCountdown
 
             if (cfg.SalaryByWorkday)
             {
-                int workdaysInMonth = CountWeekdays(now.Year, now.Month, DateTime.DaysInMonth(now.Year, now.Month));
+                int workdaysInMonth = CountWorkdays(now.Year, now.Month, DateTime.DaysInMonth(now.Year, now.Month));
                 if (workdaysInMonth <= 0) return result;
                 result.DailyWage = cfg.SalaryMonthly / workdaysInMonth;
-                int weekdaysBefore = CountWeekdays(now.Year, now.Month, now.Day - 1);
-                bool todayIsWorkday = now.DayOfWeek != DayOfWeek.Saturday && now.DayOfWeek != DayOfWeek.Sunday;
+                int weekdaysBefore = CountWorkdays(now.Year, now.Month, now.Day - 1);
+                bool todayIsWorkday = HolidayCalendar.IsWorkday(now);
                 if (todayIsWorkday)
                 {
                     result.Today = result.DailyWage * progress;
@@ -51,7 +51,7 @@ namespace WorkCountdown
             return result;
         }
 
-        private static int CountWeekdays(int year, int month, int lastDay)
+        private static int CountWorkdays(int year, int month, int lastDay)
         {
             if (lastDay <= 0) return 0;
             int max = DateTime.DaysInMonth(year, month);
@@ -59,8 +59,7 @@ namespace WorkCountdown
             int count = 0;
             for (int day = 1; day <= lastDay; day++)
             {
-                DayOfWeek d = new DateTime(year, month, day).DayOfWeek;
-                if (d != DayOfWeek.Saturday && d != DayOfWeek.Sunday) count++;
+                if (HolidayCalendar.IsWorkday(new DateTime(year, month, day))) count++;
             }
             return count;
         }

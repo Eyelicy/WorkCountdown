@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Globalization;
 using System.Windows.Forms;
 
 namespace WorkCountdown
@@ -21,6 +22,7 @@ namespace WorkCountdown
         private readonly Font fontSmall;
         private readonly Font fontName;
         private readonly Font fontValue;
+        private readonly Font fontMoney;
 
         public bool ExitAllowed;
         public event EventHandler SettingsRequested;
@@ -50,6 +52,7 @@ namespace WorkCountdown
             fontSmall = Theme.Ui(8.5f, FontStyle.Regular);
             fontName = Theme.Ui(9.5f, FontStyle.Regular);
             fontValue = Theme.Ui(9.5f, FontStyle.Regular);
+            fontMoney = Theme.Ui(10.5f, FontStyle.Bold);
 
             BuildContextMenu();
             Recalc();
@@ -89,8 +92,11 @@ namespace WorkCountdown
         private void Recalc()
         {
             int accounts = cfg.Accounts.Count;
-            int height = Theme.S(148) + accounts * Theme.S(42) +
-                         Math.Max(0, accounts - 1) * Theme.S(10) + Theme.S(16);
+            bool showSalary = cfg.SalaryEnabled && cfg.SalaryMonthly > 0m;
+            int rows = accounts + (showSalary ? 1 : 0);
+            int height = Theme.S(148) + rows * Theme.S(42) +
+                         Math.Max(0, rows - 1) * Theme.S(10) + Theme.S(16);
+            if (showSalary) height += Theme.S(20);
             Size = new Size(Theme.S(372), height);
             UpdateRegion();
         }
@@ -362,6 +368,33 @@ namespace WorkCountdown
                     TextFormatFlags.Right);
 
                 y += Theme.S(42) + Theme.S(10);
+            }
+
+            if (cfg.SalaryEnabled && cfg.SalaryMonthly > 0m)
+            {
+                SalaryEarnings earnings = SalaryCalculator.Compute(cfg, now, state);
+                Rectangle card = new Rectangle(padX, y, right - padX, Theme.S(62));
+                using (GraphicsPath path = Theme.RoundRect(card, Theme.S(9)))
+                using (SolidBrush brush = new SolidBrush(Theme.Card))
+                {
+                    g.FillPath(brush, path);
+                }
+
+                int leftX = card.X + Theme.S(14);
+                int rightEdge = card.Right - Theme.S(14);
+                Rectangle labelToday = new Rectangle(leftX, card.Y + Theme.S(5), Theme.S(120), Theme.S(24));
+                Rectangle labelMonth = new Rectangle(leftX, card.Y + Theme.S(31), Theme.S(120), Theme.S(24));
+                Rectangle valueToday = new Rectangle(rightEdge - Theme.S(190), labelToday.Y, Theme.S(190), Theme.S(24));
+                Rectangle valueMonth = new Rectangle(rightEdge - Theme.S(190), labelMonth.Y, Theme.S(190), Theme.S(24));
+
+                TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
+                                        TextFormatFlags.VerticalCenter;
+                TextRenderer.DrawText(g, "今日已赚", fontValue, labelToday, Theme.TextSecondary, flags | TextFormatFlags.Left);
+                TextRenderer.DrawText(g, "¥" + earnings.Today.ToString("N2", CultureInfo.InvariantCulture),
+                    fontMoney, valueToday, Theme.Green, flags | TextFormatFlags.Right);
+                TextRenderer.DrawText(g, "本月已赚", fontValue, labelMonth, Theme.TextSecondary, flags | TextFormatFlags.Left);
+                TextRenderer.DrawText(g, "¥" + earnings.Month.ToString("N2", CultureInfo.InvariantCulture),
+                    fontMoney, valueMonth, Theme.TextMint, flags | TextFormatFlags.Right);
             }
         }
 

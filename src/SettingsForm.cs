@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Windows.Forms;
 
 namespace WorkCountdown
@@ -25,6 +26,11 @@ namespace WorkCountdown
         private TimeCard lunchEndBCard;
         private ToggleSwitch lunchToggle;
         private ToggleSwitch rotateToggle;
+        private Label rotateHintLabel;
+        private ToggleSwitch salaryToggle;
+        private DarkField salaryField;
+        private PillButton salaryWorkdayButton;
+        private PillButton salaryDailyButton;
         private ScrollHost rowsHost;
         private ToggleSwitch autoToggle;
         private HotkeyField hotkeyField;
@@ -33,12 +39,14 @@ namespace WorkCountdown
         private PillButton themeDarkButton;
         private PillButton themeLightButton;
         private string themeMode;
+        private string salaryMode;
         private Label errorLabel;
         private PillButton saveButton;
         private PillButton cancelButton;
         private Label updateStatusLabel;
         private PillButton updateButton;
         private readonly List<AccountRow> rows = new List<AccountRow>();
+        private readonly Dictionary<Control, int> rotateShiftTops = new Dictionary<Control, int>();
         private bool layoutBusy;
 
         public event EventHandler UpdateCheckRequested;
@@ -48,6 +56,7 @@ namespace WorkCountdown
             this.cfg = cfg;
             this.onSaved = onSaved;
             themeMode = Config.NormalizeTheme(cfg.ThemeMode);
+            salaryMode = cfg.SalaryByWorkday ? "workdays" : "daily";
 
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -59,7 +68,7 @@ namespace WorkCountdown
             KeyPreview = true;
             Text = "设置";
             Font = Theme.Ui(9f, FontStyle.Regular);
-            ClientSize = new Size(Theme.S(470), Theme.S(888));
+            ClientSize = new Size(Theme.S(470), Theme.S(988));
 
             fontTitle = Theme.Ui(15f, FontStyle.Bold);
             fontSection = Theme.Ui(8.5f, FontStyle.Bold);
@@ -138,9 +147,10 @@ namespace WorkCountdown
             lunchEndCard.SetBounds(Theme.S(241), Theme.S(222), Theme.S(205), Theme.S(68));
             Controls.Add(lunchEndCard);
 
-            Controls.Add(MakeLabel("偶数月使用 A 方案，奇数月使用 B 方案；关闭轮换时使用 A 方案",
+            rotateHintLabel = MakeLabel("开启后：偶数月使用 A 方案，奇数月使用 B 方案",
                 fontHint, Theme.TextSecondary,
-                Theme.S(24), Theme.S(296), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft));
+                Theme.S(24), Theme.S(296), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft);
+            Controls.Add(rotateHintLabel);
 
             lunchStartBCard = new TimeCard("午休开始 B", Config.FormatTime(cfg.LunchStartB), Theme.Num(15f, FontStyle.Bold));
             lunchStartBCard.SetBounds(Theme.S(24), Theme.S(322), Theme.S(205), Theme.S(68));
@@ -150,21 +160,32 @@ namespace WorkCountdown
             lunchEndBCard.SetBounds(Theme.S(241), Theme.S(322), Theme.S(205), Theme.S(68));
             Controls.Add(lunchEndBCard);
 
-            Controls.Add(MakeLabel("午休时段不计入今日进度", fontHint, Theme.TextSecondary,
-                Theme.S(24), Theme.S(396), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft));
+            Label lunchHint = MakeLabel("午休时段不计入今日进度", fontHint, Theme.TextSecondary,
+                Theme.S(24), Theme.S(396), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft);
+            Controls.Add(lunchHint);
+            RegisterRotationShift(lunchHint);
 
-            Controls.Add(MakeLabel("外观主题", fontSection, Theme.TextSecondary,
-                Theme.S(24), Theme.S(420), Theme.S(160), Theme.S(22), ContentAlignment.MiddleLeft));
+            Label themeHeader = MakeLabel("外观主题", fontSection, Theme.TextSecondary,
+                Theme.S(24), Theme.S(420), Theme.S(160), Theme.S(22), ContentAlignment.MiddleLeft);
+            Controls.Add(themeHeader);
+            RegisterRotationShift(themeHeader);
 
             themeSystemButton = MakeThemeButton("跟随系统", Theme.S(24), Theme.S(444), "system");
             themeDarkButton = MakeThemeButton("深色", Theme.S(168), Theme.S(444), "dark");
             themeLightButton = MakeThemeButton("浅色", Theme.S(312), Theme.S(444), "light");
+            RegisterRotationShift(themeSystemButton);
+            RegisterRotationShift(themeDarkButton);
+            RegisterRotationShift(themeLightButton);
 
-            Controls.Add(MakeLabel("跟随系统时，外观随 Windows 深浅色自动切换", fontHint, Theme.TextSecondary,
-                Theme.S(24), Theme.S(484), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft));
+            Label themeHint = MakeLabel("跟随系统时，外观随 Windows 深浅色自动切换", fontHint, Theme.TextSecondary,
+                Theme.S(24), Theme.S(484), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft);
+            Controls.Add(themeHint);
+            RegisterRotationShift(themeHint);
 
-            Controls.Add(MakeLabel("自定义倒计时", fontSection, Theme.TextSecondary,
-                Theme.S(24), Theme.S(508), Theme.S(220), Theme.S(22), ContentAlignment.MiddleLeft));
+            Label customHeader = MakeLabel("自定义倒计时", fontSection, Theme.TextSecondary,
+                Theme.S(24), Theme.S(508), Theme.S(220), Theme.S(22), ContentAlignment.MiddleLeft);
+            Controls.Add(customHeader);
+            RegisterRotationShift(customHeader);
 
             Label add = MakeLabel("＋ 添加倒计时", fontLabel, Theme.Green,
                 Theme.S(250), Theme.S(506), Theme.S(196), Theme.S(26), ContentAlignment.MiddleRight);
@@ -179,12 +200,14 @@ namespace WorkCountdown
                 row.FocusName();
             };
             Controls.Add(add);
+            RegisterRotationShift(add);
 
             rowsHost = new ScrollHost();
             rowsHost.SetBounds(Theme.S(24), Theme.S(538), Theme.S(422), Theme.S(112));
             rowsHost.Resize += delegate { RelayoutRows(); };
             rowsHost.ScrollChanged += delegate { RepositionRows(); };
             Controls.Add(rowsHost);
+            RegisterRotationShift(rowsHost);
 
             for (int i = 0; i < cfg.Accounts.Count; i++)
             {
@@ -192,67 +215,136 @@ namespace WorkCountdown
             }
             RelayoutRows();
 
+            Label salaryHeader = MakeLabel("薪资", fontSection, Theme.TextSecondary,
+                Theme.S(24), Theme.S(668), Theme.S(160), Theme.S(22), ContentAlignment.MiddleLeft);
+            Controls.Add(salaryHeader);
+            RegisterRotationShift(salaryHeader);
+
+            salaryToggle = new ToggleSwitch();
+            salaryToggle.Checked = cfg.SalaryEnabled;
+            salaryToggle.SetBounds(Theme.S(406), Theme.S(668), Theme.S(40), Theme.S(22));
+            Controls.Add(salaryToggle);
+            RegisterRotationShift(salaryToggle);
+
+            Label salaryLabel = MakeLabel("显示已赚", fontLabel, Theme.TextPrimary,
+                Theme.S(310), Theme.S(664), Theme.S(92), Theme.S(26), ContentAlignment.MiddleRight);
+            salaryLabel.Cursor = Cursors.Hand;
+            salaryLabel.Click += delegate { salaryToggle.Checked = !salaryToggle.Checked; };
+            Controls.Add(salaryLabel);
+            RegisterRotationShift(salaryLabel);
+
+            string salaryText = cfg.SalaryMonthly > 0m
+                ? cfg.SalaryMonthly.ToString("0.##", CultureInfo.InvariantCulture)
+                : "";
+            salaryField = new DarkField(salaryText, Theme.Ui(10.5f, FontStyle.Bold), Theme.S(40), 12);
+            salaryField.SetBounds(Theme.S(24), Theme.S(692), Theme.S(205), Theme.S(40));
+            Controls.Add(salaryField);
+            RegisterRotationShift(salaryField);
+
+            salaryWorkdayButton = new PillButton("按工作日");
+            salaryWorkdayButton.Font = Theme.Ui(9f, FontStyle.Bold);
+            salaryWorkdayButton.SetBounds(Theme.S(241), Theme.S(692), Theme.S(98), Theme.S(40));
+            salaryWorkdayButton.Click += delegate
+            {
+                salaryMode = "workdays";
+                UpdateSalaryModeButtons();
+            };
+            Controls.Add(salaryWorkdayButton);
+            RegisterRotationShift(salaryWorkdayButton);
+
+            salaryDailyButton = new PillButton("按每日");
+            salaryDailyButton.Font = Theme.Ui(9f, FontStyle.Bold);
+            salaryDailyButton.SetBounds(Theme.S(347), Theme.S(692), Theme.S(99), Theme.S(40));
+            salaryDailyButton.Click += delegate
+            {
+                salaryMode = "daily";
+                UpdateSalaryModeButtons();
+            };
+            Controls.Add(salaryDailyButton);
+            RegisterRotationShift(salaryDailyButton);
+
+            Label salaryHint = MakeLabel("按工作日：除以当月周一至周五天数；按每日：除以当月自然日数",
+                fontHint, Theme.TextSecondary,
+                Theme.S(24), Theme.S(738), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft);
+            Controls.Add(salaryHint);
+            RegisterRotationShift(salaryHint);
+
             autoToggle = new ToggleSwitch();
             autoToggle.Checked = cfg.AutoStart;
-            autoToggle.SetBounds(Theme.S(24), Theme.S(670), Theme.S(40), Theme.S(22));
+            autoToggle.SetBounds(Theme.S(24), Theme.S(770), Theme.S(40), Theme.S(22));
             Controls.Add(autoToggle);
+            RegisterRotationShift(autoToggle);
 
             Label autoLabel = MakeLabel("开机自动启动", fontLabel, Theme.TextPrimary,
-                Theme.S(74), Theme.S(664), Theme.S(220), Theme.S(34), ContentAlignment.MiddleLeft);
+                Theme.S(74), Theme.S(764), Theme.S(220), Theme.S(34), ContentAlignment.MiddleLeft);
             autoLabel.Cursor = Cursors.Hand;
             autoLabel.Click += delegate { autoToggle.Checked = !autoToggle.Checked; };
             Controls.Add(autoLabel);
+            RegisterRotationShift(autoLabel);
 
-            Controls.Add(MakeLabel("显示 / 隐藏快捷键", fontLabel, Theme.TextPrimary,
-                Theme.S(24), Theme.S(704), Theme.S(200), Theme.S(44), ContentAlignment.MiddleLeft));
+            Label hotkeyLabel = MakeLabel("显示 / 隐藏快捷键", fontLabel, Theme.TextPrimary,
+                Theme.S(24), Theme.S(804), Theme.S(200), Theme.S(44), ContentAlignment.MiddleLeft);
+            Controls.Add(hotkeyLabel);
+            RegisterRotationShift(hotkeyLabel);
 
             hotkeyField = new HotkeyField(cfg.Hotkey);
-            hotkeyField.SetBounds(Theme.S(248), Theme.S(704), Theme.S(198), Theme.S(44));
+            hotkeyField.SetBounds(Theme.S(248), Theme.S(804), Theme.S(198), Theme.S(44));
             Controls.Add(hotkeyField);
+            RegisterRotationShift(hotkeyField);
 
-            Controls.Add(MakeLabel("更新检测", fontLabel, Theme.TextPrimary,
-                Theme.S(24), Theme.S(756), Theme.S(80), Theme.S(40), ContentAlignment.MiddleLeft));
+            Label updateTitle = MakeLabel("更新检测", fontLabel, Theme.TextPrimary,
+                Theme.S(24), Theme.S(856), Theme.S(80), Theme.S(40), ContentAlignment.MiddleLeft);
+            Controls.Add(updateTitle);
+            RegisterRotationShift(updateTitle);
 
             updateStatusLabel = MakeLabel("当前版本 v" + AppVersion.Current, fontHint, Theme.TextSecondary,
-                Theme.S(104), Theme.S(756), Theme.S(222), Theme.S(40), ContentAlignment.MiddleLeft);
+                Theme.S(104), Theme.S(856), Theme.S(222), Theme.S(40), ContentAlignment.MiddleLeft);
             Controls.Add(updateStatusLabel);
+            RegisterRotationShift(updateStatusLabel);
 
             updateButton = new PillButton("检查更新");
             updateButton.FillColor = Theme.Card;
             updateButton.TextColor = Theme.TextPrimary;
             updateButton.BorderColor = Theme.Border;
             updateButton.Font = Theme.Ui(9f, FontStyle.Bold);
-            updateButton.SetBounds(Theme.S(336), Theme.S(756), Theme.S(110), Theme.S(40));
+            updateButton.SetBounds(Theme.S(336), Theme.S(856), Theme.S(110), Theme.S(40));
             updateButton.Click += delegate
             {
                 if (UpdateCheckRequested != null) UpdateCheckRequested(this, EventArgs.Empty);
             };
             Controls.Add(updateButton);
+            RegisterRotationShift(updateButton);
 
             tips = new ToolTip();
             tips.SetToolTip(hotkeyField, "点击后按下组合键设置；按 Delete 清除，Esc 取消");
 
             errorLabel = MakeLabel("", fontError, Theme.Danger,
-                Theme.S(24), Theme.S(804), Theme.S(422), Theme.S(22), ContentAlignment.MiddleLeft);
+                Theme.S(24), Theme.S(904), Theme.S(422), Theme.S(22), ContentAlignment.MiddleLeft);
             Controls.Add(errorLabel);
+            RegisterRotationShift(errorLabel);
 
             saveButton = new PillButton("保存");
             saveButton.FillColor = Theme.Green;
             saveButton.TextColor = Theme.IsLight ? Color.White : Color.FromArgb(8, 20, 12);
             saveButton.Font = Theme.Ui(9.5f, FontStyle.Bold);
-            saveButton.SetBounds(Theme.S(336), Theme.S(832), Theme.S(110), Theme.S(40));
+            saveButton.SetBounds(Theme.S(336), Theme.S(932), Theme.S(110), Theme.S(40));
             saveButton.Click += delegate { SaveAndClose(); };
             Controls.Add(saveButton);
+            RegisterRotationShift(saveButton);
 
             cancelButton = new PillButton("取消");
             cancelButton.FillColor = Theme.Card;
             cancelButton.TextColor = Theme.TextPrimary;
             cancelButton.BorderColor = Theme.Border;
-            cancelButton.SetBounds(Theme.S(230), Theme.S(832), Theme.S(96), Theme.S(40));
+            cancelButton.SetBounds(Theme.S(230), Theme.S(932), Theme.S(96), Theme.S(40));
             cancelButton.Click += delegate { Close(); };
             Controls.Add(cancelButton);
+            RegisterRotationShift(cancelButton);
 
             UpdateThemeButtons();
+            UpdateSalaryModeButtons();
+            rotateToggle.CheckedChanged += delegate { ApplyRotateLayout(rotateToggle.Checked); };
+            ApplyRotateLayout(rotateToggle.Checked);
         }
 
         public void SetUpdateStatus(string text, bool busy)
@@ -297,6 +389,55 @@ namespace WorkCountdown
                 buttons[i].BorderColor = selected ? Color.Transparent : Theme.Border;
                 buttons[i].Invalidate();
             }
+        }
+
+        private void UpdateSalaryModeButtons()
+        {
+            PillButton[] buttons = { salaryWorkdayButton, salaryDailyButton };
+            string[] modes = { "workdays", "daily" };
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                bool selected = modes[i] == salaryMode;
+                buttons[i].FillColor = selected ? Theme.Green : Theme.CardSoft;
+                buttons[i].TextColor = selected
+                    ? (Theme.IsLight ? Color.White : Color.FromArgb(8, 20, 12))
+                    : Theme.TextPrimary;
+                buttons[i].BorderColor = selected ? Color.Transparent : Theme.Border;
+                buttons[i].Invalidate();
+            }
+        }
+
+        private void RegisterRotationShift(Control control)
+        {
+            if (control != null) rotateShiftTops[control] = control.Top;
+        }
+
+        private void ApplyRotateLayout(bool showB)
+        {
+            int delta = showB ? 0 : -Theme.S(88);
+            foreach (KeyValuePair<Control, int> pair in rotateShiftTops)
+            {
+                pair.Key.Top = pair.Value + delta;
+            }
+            if (rotateHintLabel != null) rotateHintLabel.Visible = showB;
+            if (lunchStartBCard != null) lunchStartBCard.Visible = showB;
+            if (lunchEndBCard != null) lunchEndBCard.Visible = showB;
+
+            int newHeight = Theme.S(showB ? 988 : 900);
+            if (Visible)
+            {
+                Rectangle area = Screen.FromControl(this).WorkingArea;
+                int newTop = Top;
+                if (newTop + newHeight > area.Bottom) newTop = Math.Max(area.Top, area.Bottom - newHeight);
+                ClientSize = new Size(Theme.S(470), newHeight);
+                Top = newTop;
+            }
+            else
+            {
+                ClientSize = new Size(Theme.S(470), newHeight);
+            }
+            UpdateRegion();
         }
 
         private AccountRow AddRow(string name, string when)
@@ -443,6 +584,19 @@ namespace WorkCountdown
                 accounts.Add(new Account(name, expiry));
             }
 
+            decimal salaryMonthly = cfg.SalaryMonthly;
+            if (salaryToggle.Checked)
+            {
+                string salaryText = salaryField.Value.Trim()
+                    .Replace(",", "").Replace("¥", "").Replace("￥", "");
+                if (!decimal.TryParse(salaryText, NumberStyles.Number, CultureInfo.InvariantCulture, out salaryMonthly) ||
+                    salaryMonthly <= 0m || salaryMonthly > 1000000000m)
+                {
+                    ShowError("请输入正确的月薪金额，例如 10000");
+                    return;
+                }
+            }
+
             Config updated = new Config();
             updated.Start = start;
             updated.End = end;
@@ -455,6 +609,9 @@ namespace WorkCountdown
             updated.AutoStart = autoToggle.Checked;
             updated.ThemeMode = themeMode;
             updated.Hotkey = hotkeyField.Value;
+            updated.SalaryEnabled = salaryToggle.Checked;
+            updated.SalaryMonthly = salaryMonthly;
+            updated.SalaryByWorkday = salaryMode == "workdays";
             updated.HasPanelPosition = cfg.HasPanelPosition;
             updated.PanelX = cfg.PanelX;
             updated.PanelY = cfg.PanelY;

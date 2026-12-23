@@ -36,6 +36,9 @@ namespace WorkCountdown
         public bool AutoStart;
         public string ThemeMode;
         public string Hotkey;
+        public bool SalaryEnabled;
+        public decimal SalaryMonthly;
+        public bool SalaryByWorkday;
         public bool HasPanelPosition;
         public int PanelX;
         public int PanelY;
@@ -54,6 +57,9 @@ namespace WorkCountdown
             AutoStart = true;
             ThemeMode = "dark";
             Hotkey = "Ctrl+Shift+D";
+            SalaryEnabled = false;
+            SalaryMonthly = 0m;
+            SalaryByWorkday = true;
             Accounts = new List<Account>();
         }
 
@@ -171,6 +177,22 @@ namespace WorkCountdown
                         {
                             cfg.Hotkey = value;
                         }
+                        else if (k == "salary_enabled" || k == "salaryenabled")
+                        {
+                            cfg.SalaryEnabled = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1";
+                        }
+                        else if (k == "salary_monthly" || k == "salarymonthly")
+                        {
+                            decimal monthly;
+                            if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out monthly) && monthly >= 0)
+                            {
+                                cfg.SalaryMonthly = monthly;
+                            }
+                        }
+                        else if (k == "salary_mode" || k == "salarymode")
+                        {
+                            cfg.SalaryByWorkday = !value.Equals("daily", StringComparison.OrdinalIgnoreCase);
+                        }
                         else if (k == "panel_x" || k == "panelx")
                         {
                             int x;
@@ -239,6 +261,11 @@ namespace WorkCountdown
                 sb.AppendLine();
                 sb.AppendLine("# 显示 / 隐藏面板的全局快捷键，例如 Ctrl+Alt+D，留空表示禁用");
                 sb.AppendLine("hotkey=" + (Hotkey == null ? "" : Hotkey.Trim()));
+                sb.AppendLine();
+                sb.AppendLine("# 薪资：是否展示已赚金额、月薪、计算方式（workdays 按工作日 / daily 按每日）");
+                sb.AppendLine("salary_enabled=" + (SalaryEnabled ? "true" : "false"));
+                sb.AppendLine("salary_monthly=" + SalaryMonthly.ToString("0.##", CultureInfo.InvariantCulture));
+                sb.AppendLine("salary_mode=" + (SalaryByWorkday ? "workdays" : "daily"));
                 sb.AppendLine();
                 sb.AppendLine("# 面板位置（首次拖动面板后自动保存）");
                 if (HasPanelPosition)

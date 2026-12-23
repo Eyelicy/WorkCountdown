@@ -89,9 +89,18 @@ namespace WorkCountdown
             lunchEnd = DateTime.MinValue;
             if (!cfg.LunchEnabled) return false;
 
-            DateTime ls = start.Date + cfg.LunchStart;
+            // 按月轮换：偶数月使用 A 方案，奇数月使用 B 方案
+            TimeSpan lunchStartTime = cfg.LunchStart;
+            TimeSpan lunchEndTime = cfg.LunchEnd;
+            if (cfg.LunchMonthlyRotate && (start.Month % 2 != 0))
+            {
+                lunchStartTime = cfg.LunchStartB;
+                lunchEndTime = cfg.LunchEndB;
+            }
+
+            DateTime ls = start.Date + lunchStartTime;
             if (ls < start) ls = ls.AddDays(1);
-            DateTime le = ls.Date + cfg.LunchEnd;
+            DateTime le = ls.Date + lunchEndTime;
             if (le <= ls) le = le.AddDays(1);
 
             if (ls < start || le > end || le <= ls) return false;

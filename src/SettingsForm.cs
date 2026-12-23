@@ -21,7 +21,10 @@ namespace WorkCountdown
         private TimeCard endCard;
         private TimeCard lunchStartCard;
         private TimeCard lunchEndCard;
+        private TimeCard lunchStartBCard;
+        private TimeCard lunchEndBCard;
         private ToggleSwitch lunchToggle;
+        private ToggleSwitch rotateToggle;
         private ScrollHost rowsHost;
         private ToggleSwitch autoToggle;
         private HotkeyField hotkeyField;
@@ -56,7 +59,7 @@ namespace WorkCountdown
             KeyPreview = true;
             Text = "设置";
             Font = Theme.Ui(9f, FontStyle.Regular);
-            ClientSize = new Size(Theme.S(470), Theme.S(800));
+            ClientSize = new Size(Theme.S(470), Theme.S(888));
 
             fontTitle = Theme.Ui(15f, FontStyle.Bold);
             fontSection = Theme.Ui(8.5f, FontStyle.Bold);
@@ -111,37 +114,60 @@ namespace WorkCountdown
             Controls.Add(lunchToggle);
 
             Label lunchLabel = MakeLabel("启用午休", fontLabel, Theme.TextPrimary,
-                Theme.S(300), Theme.S(193), Theme.S(100), Theme.S(26), ContentAlignment.MiddleRight);
+                Theme.S(310), Theme.S(193), Theme.S(92), Theme.S(26), ContentAlignment.MiddleRight);
             lunchLabel.Cursor = Cursors.Hand;
             lunchLabel.Click += delegate { lunchToggle.Checked = !lunchToggle.Checked; };
             Controls.Add(lunchLabel);
 
-            lunchStartCard = new TimeCard("午休开始", Config.FormatTime(cfg.LunchStart), Theme.Num(15f, FontStyle.Bold));
+            rotateToggle = new ToggleSwitch();
+            rotateToggle.Checked = cfg.LunchMonthlyRotate;
+            rotateToggle.SetBounds(Theme.S(262), Theme.S(197), Theme.S(40), Theme.S(22));
+            Controls.Add(rotateToggle);
+
+            Label rotateLabel = MakeLabel("按月轮换", fontLabel, Theme.TextPrimary,
+                Theme.S(176), Theme.S(193), Theme.S(80), Theme.S(26), ContentAlignment.MiddleRight);
+            rotateLabel.Cursor = Cursors.Hand;
+            rotateLabel.Click += delegate { rotateToggle.Checked = !rotateToggle.Checked; };
+            Controls.Add(rotateLabel);
+
+            lunchStartCard = new TimeCard("午休开始 A", Config.FormatTime(cfg.LunchStart), Theme.Num(15f, FontStyle.Bold));
             lunchStartCard.SetBounds(Theme.S(24), Theme.S(222), Theme.S(205), Theme.S(68));
             Controls.Add(lunchStartCard);
 
-            lunchEndCard = new TimeCard("午休结束", Config.FormatTime(cfg.LunchEnd), Theme.Num(15f, FontStyle.Bold));
+            lunchEndCard = new TimeCard("午休结束 A", Config.FormatTime(cfg.LunchEnd), Theme.Num(15f, FontStyle.Bold));
             lunchEndCard.SetBounds(Theme.S(241), Theme.S(222), Theme.S(205), Theme.S(68));
             Controls.Add(lunchEndCard);
 
-            Controls.Add(MakeLabel("午休时段不计入今日进度", fontHint, Theme.TextSecondary,
+            Controls.Add(MakeLabel("偶数月使用 A 方案，奇数月使用 B 方案；关闭轮换时使用 A 方案",
+                fontHint, Theme.TextSecondary,
                 Theme.S(24), Theme.S(296), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft));
 
-            Controls.Add(MakeLabel("外观主题", fontSection, Theme.TextSecondary,
-                Theme.S(24), Theme.S(332), Theme.S(160), Theme.S(22), ContentAlignment.MiddleLeft));
+            lunchStartBCard = new TimeCard("午休开始 B", Config.FormatTime(cfg.LunchStartB), Theme.Num(15f, FontStyle.Bold));
+            lunchStartBCard.SetBounds(Theme.S(24), Theme.S(322), Theme.S(205), Theme.S(68));
+            Controls.Add(lunchStartBCard);
 
-            themeSystemButton = MakeThemeButton("跟随系统", Theme.S(24), Theme.S(356), "system");
-            themeDarkButton = MakeThemeButton("深色", Theme.S(168), Theme.S(356), "dark");
-            themeLightButton = MakeThemeButton("浅色", Theme.S(312), Theme.S(356), "light");
+            lunchEndBCard = new TimeCard("午休结束 B", Config.FormatTime(cfg.LunchEndB), Theme.Num(15f, FontStyle.Bold));
+            lunchEndBCard.SetBounds(Theme.S(241), Theme.S(322), Theme.S(205), Theme.S(68));
+            Controls.Add(lunchEndBCard);
 
-            Controls.Add(MakeLabel("跟随系统时，外观随 Windows 深浅色自动切换", fontHint, Theme.TextSecondary,
+            Controls.Add(MakeLabel("午休时段不计入今日进度", fontHint, Theme.TextSecondary,
                 Theme.S(24), Theme.S(396), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft));
 
+            Controls.Add(MakeLabel("外观主题", fontSection, Theme.TextSecondary,
+                Theme.S(24), Theme.S(420), Theme.S(160), Theme.S(22), ContentAlignment.MiddleLeft));
+
+            themeSystemButton = MakeThemeButton("跟随系统", Theme.S(24), Theme.S(444), "system");
+            themeDarkButton = MakeThemeButton("深色", Theme.S(168), Theme.S(444), "dark");
+            themeLightButton = MakeThemeButton("浅色", Theme.S(312), Theme.S(444), "light");
+
+            Controls.Add(MakeLabel("跟随系统时，外观随 Windows 深浅色自动切换", fontHint, Theme.TextSecondary,
+                Theme.S(24), Theme.S(484), Theme.S(422), Theme.S(18), ContentAlignment.MiddleLeft));
+
             Controls.Add(MakeLabel("自定义倒计时", fontSection, Theme.TextSecondary,
-                Theme.S(24), Theme.S(420), Theme.S(220), Theme.S(22), ContentAlignment.MiddleLeft));
+                Theme.S(24), Theme.S(508), Theme.S(220), Theme.S(22), ContentAlignment.MiddleLeft));
 
             Label add = MakeLabel("＋ 添加倒计时", fontLabel, Theme.Green,
-                Theme.S(250), Theme.S(418), Theme.S(196), Theme.S(26), ContentAlignment.MiddleRight);
+                Theme.S(250), Theme.S(506), Theme.S(196), Theme.S(26), ContentAlignment.MiddleRight);
             add.Cursor = Cursors.Hand;
             add.MouseEnter += delegate { add.ForeColor = Theme.Mix(Theme.Green, Color.White, 0.25); };
             add.MouseLeave += delegate { add.ForeColor = Theme.Green; };
@@ -155,7 +181,7 @@ namespace WorkCountdown
             Controls.Add(add);
 
             rowsHost = new ScrollHost();
-            rowsHost.SetBounds(Theme.S(24), Theme.S(450), Theme.S(422), Theme.S(112));
+            rowsHost.SetBounds(Theme.S(24), Theme.S(538), Theme.S(422), Theme.S(112));
             rowsHost.Resize += delegate { RelayoutRows(); };
             rowsHost.ScrollChanged += delegate { RepositionRows(); };
             Controls.Add(rowsHost);
@@ -168,27 +194,27 @@ namespace WorkCountdown
 
             autoToggle = new ToggleSwitch();
             autoToggle.Checked = cfg.AutoStart;
-            autoToggle.SetBounds(Theme.S(24), Theme.S(582), Theme.S(40), Theme.S(22));
+            autoToggle.SetBounds(Theme.S(24), Theme.S(670), Theme.S(40), Theme.S(22));
             Controls.Add(autoToggle);
 
             Label autoLabel = MakeLabel("开机自动启动", fontLabel, Theme.TextPrimary,
-                Theme.S(74), Theme.S(576), Theme.S(220), Theme.S(34), ContentAlignment.MiddleLeft);
+                Theme.S(74), Theme.S(664), Theme.S(220), Theme.S(34), ContentAlignment.MiddleLeft);
             autoLabel.Cursor = Cursors.Hand;
             autoLabel.Click += delegate { autoToggle.Checked = !autoToggle.Checked; };
             Controls.Add(autoLabel);
 
             Controls.Add(MakeLabel("显示 / 隐藏快捷键", fontLabel, Theme.TextPrimary,
-                Theme.S(24), Theme.S(616), Theme.S(200), Theme.S(44), ContentAlignment.MiddleLeft));
+                Theme.S(24), Theme.S(704), Theme.S(200), Theme.S(44), ContentAlignment.MiddleLeft));
 
             hotkeyField = new HotkeyField(cfg.Hotkey);
-            hotkeyField.SetBounds(Theme.S(248), Theme.S(616), Theme.S(198), Theme.S(44));
+            hotkeyField.SetBounds(Theme.S(248), Theme.S(704), Theme.S(198), Theme.S(44));
             Controls.Add(hotkeyField);
 
             Controls.Add(MakeLabel("更新检测", fontLabel, Theme.TextPrimary,
-                Theme.S(24), Theme.S(668), Theme.S(80), Theme.S(40), ContentAlignment.MiddleLeft));
+                Theme.S(24), Theme.S(756), Theme.S(80), Theme.S(40), ContentAlignment.MiddleLeft));
 
             updateStatusLabel = MakeLabel("当前版本 v" + AppVersion.Current, fontHint, Theme.TextSecondary,
-                Theme.S(104), Theme.S(668), Theme.S(222), Theme.S(40), ContentAlignment.MiddleLeft);
+                Theme.S(104), Theme.S(756), Theme.S(222), Theme.S(40), ContentAlignment.MiddleLeft);
             Controls.Add(updateStatusLabel);
 
             updateButton = new PillButton("检查更新");
@@ -196,7 +222,7 @@ namespace WorkCountdown
             updateButton.TextColor = Theme.TextPrimary;
             updateButton.BorderColor = Theme.Border;
             updateButton.Font = Theme.Ui(9f, FontStyle.Bold);
-            updateButton.SetBounds(Theme.S(336), Theme.S(668), Theme.S(110), Theme.S(40));
+            updateButton.SetBounds(Theme.S(336), Theme.S(756), Theme.S(110), Theme.S(40));
             updateButton.Click += delegate
             {
                 if (UpdateCheckRequested != null) UpdateCheckRequested(this, EventArgs.Empty);
@@ -207,14 +233,14 @@ namespace WorkCountdown
             tips.SetToolTip(hotkeyField, "点击后按下组合键设置；按 Delete 清除，Esc 取消");
 
             errorLabel = MakeLabel("", fontError, Theme.Danger,
-                Theme.S(24), Theme.S(716), Theme.S(422), Theme.S(22), ContentAlignment.MiddleLeft);
+                Theme.S(24), Theme.S(804), Theme.S(422), Theme.S(22), ContentAlignment.MiddleLeft);
             Controls.Add(errorLabel);
 
             saveButton = new PillButton("保存");
             saveButton.FillColor = Theme.Green;
             saveButton.TextColor = Theme.IsLight ? Color.White : Color.FromArgb(8, 20, 12);
             saveButton.Font = Theme.Ui(9.5f, FontStyle.Bold);
-            saveButton.SetBounds(Theme.S(336), Theme.S(744), Theme.S(110), Theme.S(40));
+            saveButton.SetBounds(Theme.S(336), Theme.S(832), Theme.S(110), Theme.S(40));
             saveButton.Click += delegate { SaveAndClose(); };
             Controls.Add(saveButton);
 
@@ -222,7 +248,7 @@ namespace WorkCountdown
             cancelButton.FillColor = Theme.Card;
             cancelButton.TextColor = Theme.TextPrimary;
             cancelButton.BorderColor = Theme.Border;
-            cancelButton.SetBounds(Theme.S(230), Theme.S(744), Theme.S(96), Theme.S(40));
+            cancelButton.SetBounds(Theme.S(230), Theme.S(832), Theme.S(96), Theme.S(40));
             cancelButton.Click += delegate { Close(); };
             Controls.Add(cancelButton);
 
@@ -360,6 +386,8 @@ namespace WorkCountdown
 
             TimeSpan lunchStart = cfg.LunchStart;
             TimeSpan lunchEnd = cfg.LunchEnd;
+            TimeSpan lunchStartB = cfg.LunchStartB;
+            TimeSpan lunchEndB = cfg.LunchEndB;
             if (lunchToggle.Checked)
             {
                 if (!Config.TryParseTime(lunchStartCard.Value, out lunchStart))
@@ -375,6 +403,21 @@ namespace WorkCountdown
                 if (lunchStart == lunchEnd)
                 {
                     ShowError("午休开始和结束时间不能相同");
+                    return;
+                }
+                if (!Config.TryParseTime(lunchStartBCard.Value, out lunchStartB))
+                {
+                    ShowError("午休开始 B 时间格式不正确，请使用 HH:mm，例如 11:40");
+                    return;
+                }
+                if (!Config.TryParseTime(lunchEndBCard.Value, out lunchEndB))
+                {
+                    ShowError("午休结束 B 时间格式不正确，请使用 HH:mm，例如 13:00");
+                    return;
+                }
+                if (lunchStartB == lunchEndB)
+                {
+                    ShowError("午休开始 B 和结束 B 时间不能相同");
                     return;
                 }
             }
@@ -406,6 +449,9 @@ namespace WorkCountdown
             updated.LunchEnabled = lunchToggle.Checked;
             updated.LunchStart = lunchStart;
             updated.LunchEnd = lunchEnd;
+            updated.LunchMonthlyRotate = rotateToggle.Checked;
+            updated.LunchStartB = lunchStartB;
+            updated.LunchEndB = lunchEndB;
             updated.AutoStart = autoToggle.Checked;
             updated.ThemeMode = themeMode;
             updated.Hotkey = hotkeyField.Value;

@@ -30,6 +30,9 @@ namespace WorkCountdown
         public bool LunchEnabled;
         public TimeSpan LunchStart;
         public TimeSpan LunchEnd;
+        public bool LunchMonthlyRotate;
+        public TimeSpan LunchStartB;
+        public TimeSpan LunchEndB;
         public bool AutoStart;
         public string ThemeMode;
         public string Hotkey;
@@ -45,6 +48,9 @@ namespace WorkCountdown
             LunchEnabled = false;
             LunchStart = new TimeSpan(12, 0, 0);
             LunchEnd = new TimeSpan(13, 0, 0);
+            LunchMonthlyRotate = false;
+            LunchStartB = new TimeSpan(12, 0, 0);
+            LunchEndB = new TimeSpan(13, 0, 0);
             AutoStart = true;
             ThemeMode = "dark";
             Hotkey = "Ctrl+Shift+D";
@@ -143,6 +149,20 @@ namespace WorkCountdown
                             TimeSpan t;
                             if (TryParseTime(value, out t)) cfg.LunchEnd = t;
                         }
+                        else if (k == "lunch_rotate" || k == "lunchrotate")
+                        {
+                            cfg.LunchMonthlyRotate = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1";
+                        }
+                        else if (k == "lunch_start_b" || k == "lunchstartb")
+                        {
+                            TimeSpan t;
+                            if (TryParseTime(value, out t)) cfg.LunchStartB = t;
+                        }
+                        else if (k == "lunch_end_b" || k == "lunchendb")
+                        {
+                            TimeSpan t;
+                            if (TryParseTime(value, out t)) cfg.LunchEndB = t;
+                        }
                         else if (k == "theme" || k == "thememode")
                         {
                             cfg.ThemeMode = NormalizeTheme(value);
@@ -206,6 +226,10 @@ namespace WorkCountdown
                 sb.AppendLine("lunch=" + (LunchEnabled ? "true" : "false"));
                 sb.AppendLine("lunch_start=" + FormatTime(LunchStart));
                 sb.AppendLine("lunch_end=" + FormatTime(LunchEnd));
+                sb.AppendLine("# 按月轮换午休：true 时偶数月使用 A，奇数月使用 B");
+                sb.AppendLine("lunch_rotate=" + (LunchMonthlyRotate ? "true" : "false"));
+                sb.AppendLine("lunch_start_b=" + FormatTime(LunchStartB));
+                sb.AppendLine("lunch_end_b=" + FormatTime(LunchEndB));
                 sb.AppendLine();
                 sb.AppendLine("# 开机自动启动：true / false");
                 sb.AppendLine("autostart=" + (AutoStart ? "true" : "false"));

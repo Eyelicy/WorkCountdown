@@ -12,6 +12,7 @@ namespace WorkCountdown
         private WorkState state;
         private DateTime now;
         private bool positioned;
+        private const int WM_EXITSIZEMOVE = 0x0232;
 
         private readonly Font fontHeader;
         private readonly Font fontDate;
@@ -108,13 +109,55 @@ namespace WorkCountdown
         {
             if (!positioned)
             {
-                Rectangle area = Screen.PrimaryScreen.WorkingArea;
-                Location = new Point(area.Right - Width - Theme.S(16), area.Bottom - Height - Theme.S(16));
+                if (cfg.HasPanelPosition)
+                {
+                    Location = ClampToVisibleScreen(new Point(cfg.PanelX, cfg.PanelY), Size);
+                }
+                else
+                {
+                    Rectangle area = Screen.PrimaryScreen.WorkingArea;
+                    Location = new Point(area.Right - Width - Theme.S(16), area.Bottom - Height - Theme.S(16));
+                }
                 positioned = true;
             }
             Show();
             BringToFront();
             Activate();
+        }
+
+        private static Point ClampToVisibleScreen(Point location, Size size)
+        {
+            Screen[] screens = Screen.AllScreens;
+            if (screens.Length == 0) return location;
+            Rectangle current = new Rectangle(location, size);
+            for (int i = 0; i < screens.Length; i++)
+            {
+                Rectangle visible = Rectangle.Intersect(current, screens[i].WorkingArea);
+                if (visible.Width >= 20 && visible.Height >= 20) return location;
+            }
+            Rectangle primary = Screen.PrimaryScreen.WorkingArea;
+            int x = Math.Max(primary.Left, Math.Min(location.X, primary.Right - size.Width));
+            int y = Math.Max(primary.Top, Math.Min(location.Y, primary.Bottom - size.Height));
+            return new Point(x, y);
+        }
+
+        private void SavePosition()
+        {
+            if (!positioned || cfg == null) return;
+            if (cfg.HasPanelPosition && cfg.PanelX == Location.X && cfg.PanelY == Location.Y) return;
+            cfg.HasPanelPosition = true;
+            cfg.PanelX = Location.X;
+            cfg.PanelY = Location.Y;
+            cfg.Save();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == WM_EXITSIZEMOVE)
+            {
+                SavePosition();
+            }
         }
 
         private void BuildContextMenu()

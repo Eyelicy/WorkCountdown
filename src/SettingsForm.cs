@@ -409,6 +409,9 @@ namespace WorkCountdown
             updated.AutoStart = autoToggle.Checked;
             updated.ThemeMode = themeMode;
             updated.Hotkey = hotkeyField.Value;
+            updated.HasPanelPosition = cfg.HasPanelPosition;
+            updated.PanelX = cfg.PanelX;
+            updated.PanelY = cfg.PanelY;
             updated.Accounts = accounts;
             updated.Save();
             Startup.Apply(updated.AutoStart);

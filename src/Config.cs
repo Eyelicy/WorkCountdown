@@ -33,6 +33,9 @@ namespace WorkCountdown
         public bool AutoStart;
         public string ThemeMode;
         public string Hotkey;
+        public bool HasPanelPosition;
+        public int PanelX;
+        public int PanelY;
         public List<Account> Accounts;
 
         public Config()
@@ -91,6 +94,8 @@ namespace WorkCountdown
 
                 Config cfg = new Config();
                 cfg.Accounts.Clear();
+                bool hasPanelX = false;
+                bool hasPanelY = false;
                 string[] lines = File.ReadAllLines(FilePath, Encoding.UTF8);
                 string section = "";
                 for (int i = 0; i < lines.Length; i++)
@@ -146,6 +151,24 @@ namespace WorkCountdown
                         {
                             cfg.Hotkey = value;
                         }
+                        else if (k == "panel_x" || k == "panelx")
+                        {
+                            int x;
+                            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out x))
+                            {
+                                cfg.PanelX = x;
+                                hasPanelX = true;
+                            }
+                        }
+                        else if (k == "panel_y" || k == "panely")
+                        {
+                            int y;
+                            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out y))
+                            {
+                                cfg.PanelY = y;
+                                hasPanelY = true;
+                            }
+                        }
                     }
                     else if (section == "accounts")
                     {
@@ -156,6 +179,7 @@ namespace WorkCountdown
                         }
                     }
                 }
+                if (hasPanelX && hasPanelY) cfg.HasPanelPosition = true;
                 return cfg;
             }
             catch
@@ -191,6 +215,13 @@ namespace WorkCountdown
                 sb.AppendLine();
                 sb.AppendLine("# 显示 / 隐藏面板的全局快捷键，例如 Ctrl+Alt+D，留空表示禁用");
                 sb.AppendLine("hotkey=" + (Hotkey == null ? "" : Hotkey.Trim()));
+                sb.AppendLine();
+                sb.AppendLine("# 面板位置（首次拖动面板后自动保存）");
+                if (HasPanelPosition)
+                {
+                    sb.AppendLine("panel_x=" + PanelX.ToString(CultureInfo.InvariantCulture));
+                    sb.AppendLine("panel_y=" + PanelY.ToString(CultureInfo.InvariantCulture));
+                }
                 sb.AppendLine();
                 sb.AppendLine("[accounts]");
                 sb.AppendLine("# 自定义倒计时：名称=目标时间（yyyy-MM-dd HH:mm），可留空表示不显示");
